@@ -45,7 +45,7 @@ jobs:
         if-no-files-found: error
 
     - name: Upload release asset
-      uses: softprops/action-gh-release@v3.0.4
+      uses: softprops/action-gh-release@v3.0.5
       with:
         files: ${{ env.BIN_PATH }}/xcresultparser
         fail_on_unmatched_files: true
