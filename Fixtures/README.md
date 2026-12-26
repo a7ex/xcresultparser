@@ -77,3 +77,39 @@ Then update the expectations:
 
 The current fixture was recorded on 2026-11-18 with Xcode 27.2. The GitHub runner uses
 Xcode 26.7, so check the CI run after recording the fixture again.
+
+## NestedSuitesRepro
+
+Records `nested_suites.xcresult`, the fixture for issue #77: test cases in Swift Testing
+suites nested inside other suites were missing from the JUnit output, while the suite
+counts still included them.
+
+The suites are nested three levels deep:
+
+- `Outer` has `directPass()`, one level deep, which was always reported.
+- `Outer › Inner` has `fails()`, which fails on purpose, `param(flag:)` with two arguments,
+  and `skipped()`, which is disabled. `skipped()` has no duration.
+- `Outer › Inner › Innermost` has `deepPass()`.
+
+xcresulttool counts 5 tests: 3 passed, 1 failed and 1 skipped. Per device it counts the
+two `param` runs separately, so 4 passed.
+
+### Recording the fixture
+
+```sh
+cd Fixtures/NestedSuitesRepro
+rm -rf nested_suites.xcresult
+xcodebuild test -scheme NestedSuitesRepro -destination "platform=macOS" \
+  -collect-test-diagnostics never -resultBundlePath nested_suites.xcresult
+
+# Creates database.sqlite3 in the bundle.
+xcrun xcresulttool get test-results summary --path nested_suites.xcresult > /dev/null
+
+ASSETS=../../Tests/XcresultparserTests/TestAssets
+rm -rf "$ASSETS/nested_suites.xcresult"
+mv nested_suites.xcresult "$ASSETS/"
+```
+
+`xcodebuild` reports `** TEST FAILED **`, because `fails()` fails.
+
+The current fixture was recorded on 2026-12-26 with Xcode 27.3.

@@ -88,7 +88,8 @@ let package = Package(
                 .copy("TestAssets/parametrized.xcresult"),
                 .copy("TestAssets/session_level_failure.xcresult"),
                 .copy("TestAssets/junit_session_level_failure.xml"),
-                .copy("TestAssets/Test-FlakyFixture.xcresult")
+                .copy("TestAssets/Test-FlakyFixture.xcresult"),
+                .copy("TestAssets/nested_suites.xcresult")
             ],
             swiftSettings: swiftSettings,
             plugins: swiftLintPlugins
