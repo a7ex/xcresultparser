@@ -696,6 +696,57 @@ struct XcresultparserTests {
         try assertXmlTestReportsAreEqual(expectedFileName: "junit_session_level_failure", actual: junitXML)
     }
 
+    // Issue #77: test cases in suites nested two or more levels deep were missing, while the
+    // suite counts included them. Checking the counts alone could pass if both dropped the same
+    // tests, so the nested tests are also checked by name.
+    @Test
+    func testJunitXMLIncludesTestsInNestedSuites() async throws {
+        let xcresultFile = try TestFixtures.xcresult("nested_suites")
+        let junitXML = try await JunitXML(
+            with: xcresultFile,
+            projectRoot: "",
+            format: .junit
+        )
+        let document = try XMLDocument(xmlString: junitXML.xmlString)
+
+        let testsuite = try #require(try document.nodes(forXPath: "//testsuite").first as? XMLElement)
+        let testCases = try document.nodes(forXPath: "//testcase")
+        let failures = try document.nodes(forXPath: "//testcase/failure")
+        // directPass, fails, both param runs, skipped and deepPass
+        #expect(testCases.count == 6)
+        #expect(testsuite.attribute(forName: "tests")?.stringValue == String(testCases.count))
+        #expect(testsuite.attribute(forName: "failures")?.stringValue == String(failures.count))
+        #expect(failures.count == 1)
+        #expect(try document.nodes(forXPath: "//testcase/skipped").count == 1)
+
+        func classname(of testName: String) throws -> String? {
+            let node = try document.nodes(forXPath: "//testcase[@name='\(testName)']").first as? XMLElement
+            return node?.attribute(forName: "classname")?.stringValue
+        }
+        #expect(try classname(of: "directPass()") == "Outer")
+        #expect(try classname(of: "fails()") == "Inner")
+        #expect(try classname(of: "deepPass()") == "Innermost")
+        // skipped() has no duration; it still needs a classname to be grouped by suite.
+        #expect(try classname(of: "skipped()") == "Inner")
+        #expect(try document.nodes(forXPath: "//testcase[@name='fails()']/failure").count == 1)
+        #expect(try document.nodes(forXPath: "//testcase[starts-with(@name, 'param(')]").count == 2)
+    }
+
+    @Test
+    func testSonarXMLIncludesTestsInNestedSuites() async throws {
+        let xcresultFile = try TestFixtures.xcresult("nested_suites")
+        let junitXML = try await JunitXML(
+            with: xcresultFile,
+            projectRoot: "",
+            format: .sonar
+        )
+        let document = try XMLDocument(xmlString: junitXML.xmlString)
+
+        #expect(try document.nodes(forXPath: "//testCase").count == 6)
+        #expect(try document.nodes(forXPath: "//testCase[@name='fails()']/failure").count == 1)
+        #expect(try document.nodes(forXPath: "//testCase[@name='deepPass()']").count == 1)
+    }
+
     @Test
     func testSonarXMLOmitsSessionLevelFailures() async throws {
         let xcresultFile = try TestFixtures.xcresult("session_level_failure")

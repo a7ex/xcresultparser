@@ -207,9 +207,10 @@ public struct JunitXML: XmlSerializable {
                     configurationName: configurationName,
                     classPaths: classPaths
                 )
-                let testcases = createTestCases(
-                    for: subGroup.nameString,
-                    tests: subGroup.subtests,
+                // Nested suites are written into their outermost suite's file: a nested type is
+                // declared in, or extends, that suite, so its path is the one we can resolve.
+                let testcases = createTestCasesIncludingNestedSuites(
+                    of: subGroup,
                     failureSummaries: failureSummaries
                 )
                 testcases.forEach { node.addChild($0) }
@@ -217,16 +218,31 @@ public struct JunitXML: XmlSerializable {
             }
             return nodes
         } else {
-            let combined = group.subtestGroups.reduce([XMLElement]()) { rslt, subGroup in
-                return rslt + createTestCases(
-                    for: subGroup.nameString,
-                    tests: subGroup.subtests,
-                    failureSummaries: failureSummaries
-                )
+            // Only the bundle's suites: an issue recorded outside any test shows up as a direct
+            // child of the bundle, and addSessionLevelFailures reports that in its own suite.
+            let combined = group.subtestGroups.reduce([XMLElement]()) { result, subGroup in
+                result + createTestCasesIncludingNestedSuites(of: subGroup, failureSummaries: failureSummaries)
             }
             let node = group.testSuiteXML(numFormatter: numFormatter)
             combined.forEach { node.addChild($0) }
             return [node]
+        }
+    }
+
+    // Swift Testing suites can be nested to any depth. The suite counts include every nested
+    // test, so the test cases must too, or the totals disagree with the entries (issue #77).
+    // Each test case keeps the name of the suite it is declared in as its classname.
+    private func createTestCasesIncludingNestedSuites(
+        of group: JunitTestGroup,
+        failureSummaries: [JunitFailureSummary]
+    ) -> [XMLElement] {
+        let ownTestCases = createTestCases(
+            for: group.nameString,
+            tests: group.subtests,
+            failureSummaries: failureSummaries
+        )
+        return group.subtestGroups.reduce(ownTestCases) { result, subGroup in
+            result + createTestCasesIncludingNestedSuites(of: subGroup, failureSummaries: failureSummaries)
         }
     }
 
@@ -389,12 +405,14 @@ extension JunitTest {
                 name: nodeNames.testcaseDurationName,
                 stringValue: correctedTime
             )
-        } else if let time = duration,
-                  !nodeNames.testcaseDurationName.isEmpty {
-            testcase.addAttribute(
-                name: nodeNames.testcaseDurationName,
-                stringValue: numFormatter.unwrappedString(for: time)
-            )
+        } else {
+            if let time = duration,
+               !nodeNames.testcaseDurationName.isEmpty {
+                testcase.addAttribute(
+                    name: nodeNames.testcaseDurationName,
+                    stringValue: numFormatter.unwrappedString(for: time)
+                )
+            }
             if !nodeNames.testcaseClassNameName.isEmpty {
                 testcase.addAttribute(name: nodeNames.testcaseClassNameName, stringValue: classname)
             }
